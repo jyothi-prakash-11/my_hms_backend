@@ -4,7 +4,7 @@ const User = require('../models/user.model');
 const Patient = require('../models/patient.model')
 const Role = require('../models/role.model');
 const generateId = require('../utils/idGenerator');
-
+const jwt = require('../utils/jwt');
 const createPatientUser = async (userData) => {
     const {
         firstName,
@@ -45,6 +45,15 @@ const createPatientUser = async (userData) => {
         emergencyContactName,
         emergencyContactPhone
     });
+    const token = jwt.generateToken({
+        payload: {
+            userId: user._id,
+        },
+        type: jwt.tokenType.VERIFY_EMAIL,
+    }
+    );
+    const verifyUrl = `http://localhost:3000/api/auth/verify?token=${token}`;
+    console.log(`click this link to verify ${verifyUrl}`);
     return {
         UHID: patient.UHID,
         firstName: user.firstName,

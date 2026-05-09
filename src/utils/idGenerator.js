@@ -1,6 +1,11 @@
-const { nanoid } = require('nanoid')
+const { customAlphabet } = require('nanoid');
+
+const nanoid = customAlphabet(
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+    5
+);
 
 const generateId = () => {
-    return `${nanoid(6).toUpperCase()}`;
-}
+    return nanoid();
+};
 module.exports = generateId;
