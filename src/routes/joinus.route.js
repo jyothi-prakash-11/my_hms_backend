@@ -1,0 +1,12 @@
+const express = require('express');
+const router = express.Router();
+const authorize = require('../middlewares/authorize.middleware');
+const jwtAuth = require('../middlewares/jwtAuth.middleware');
+const { createApproval, verifyApproval, checkApprovalStatus, getApprovals, rejectApproval, approveApproval } = require('../controllers/approval.controller');
+router.post('/', createApproval);
+router.get('/verify', verifyApproval);
+router.post('/status', checkApprovalStatus);
+router.get('/', jwtAuth, authorize('VIEW_APPROVALS'), getApprovals);
+router.post('/:id/reject', jwtAuth, authorize('VIEW_APPROVALS'), rejectApproval);
+router.post('/:id/approve', jwtAuth, authorize('VIEW_APPROVALS'), approveApproval);
+module.exports = router;
