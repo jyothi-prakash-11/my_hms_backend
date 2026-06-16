@@ -145,9 +145,17 @@ const sendVerificationEmail = async (token, email, url) => {
 </p>`
     )
 }
-const checkUserExistsByEmail = async(email)=>{
+const checkUserExistsByEmail = async (email) => {
     const existingUsers = await User.findOne({ email });
     return existingUsers;
+}
+//fetches user by user by id
+const fetchUserByUserId = async (userId) => {
+    const user = await User.findOne({ _id:userId });
+    if (!user) {
+        throw new ApiError(404, 'User not found');
+    }
+    return user;
 }
 module.exports = {
     createUser,
@@ -155,5 +163,6 @@ module.exports = {
     createEmployee,
     generateVerificationToken,
     sendVerificationEmail,
-    checkUserExistsByEmail
+    checkUserExistsByEmail,
+    fetchUserByUserId
 }

@@ -161,7 +161,49 @@ const getAppointmentForDoctorByDate = async (doctorId = null, date = null, statu
         .sort({ appointmentTime: 1 })
         .lean();
 };
+const updateAppoinementStatusById = async(appointmentId,status)=>{
+    const appointment = await Appointment.findById(appointmentId);
+    if(!appointment){
+        throw new ApiError(404,'Appointment not found');
+    }
+    const currentStatus = appointment.status;
+    if (currentStatus === 'CANCELLED' || currentStatus === 'COMPLETED'){
+        throw new ApiError(400,'Cannot update the d appointment');
+    }
+    const normalizedStatus = status.toUpperCase();
+    appointment.status = normalizedStatus;
+    await appointment.save();
+    const fullyPopulatedAppointment = await appointment
+        .populate([
+            {
+                path: 'patientId',
+                select: 'UHID',
+                populate: {
+                    path: 'userId',
+                    select: 'firstName lastName email phone'
+                }
+            },
+            {
+                path: 'doctorId',
+                select: 'specialization',
+                populate: {
+                    path: 'employeeId',
+                    select: 'employeeCode designation',
+                    populate: {
+                        path: 'userId',
+                        select: 'firstName lastName'
+                    }
+                }
+            },
+            {
+                path: 'createdBy',
+                select: 'firstName lastName email'
+            }
+        ]);
+    return fullyPopulatedAppointment.toObject();
+}   
 module.exports = {
     createAppointment,
-    getAppointmentForDoctorByDate
+    getAppointmentForDoctorByDate,
+    updateAppoinementStatusById
 }

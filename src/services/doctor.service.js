@@ -7,6 +7,8 @@ const { createAuthUser,
 const Doctor = require('../models/doctor.model');
 const Role = require('../models/role.model');
 const Appointment = require('../models/appointment.model');
+const User = require('../models/user.model');
+const Employee = require('../models/employee.model');
 const generateId = require('../utils/idGenerator');
 const { generatePassword } = require('../utils/passwordGenerator');
 const ApiError = require('../utils/ApiError');
@@ -120,7 +122,6 @@ const getDoctorCount = async () => {
 const findAvailableSlotsByDoctor = async (doctorId, date) => {
     // 1. Fetch the doctor's specific shift boundaries
     const doctor = await Doctor.findById(doctorId);
-    console.log('doctor : ', doctor);
     if (!doctor) {
         throw new ApiError(404, 'Doctor not found');
     }
@@ -132,6 +133,7 @@ const findAvailableSlotsByDoctor = async (doctorId, date) => {
     if (!startTime || !endTime) {
         return [];
     }
+
     // 2. Generate all potential 30-minute time blocks inside the shift
     const totalPossibleSlots = [];
     let currentMinutes = parseTimeToMinutes(startTime);
@@ -141,6 +143,7 @@ const findAvailableSlotsByDoctor = async (doctorId, date) => {
         totalPossibleSlots.push(convertMinutesToTimeStr(currentMinutes));
         currentMinutes += 30; // Step forward in 30-minute intervals
     }
+
     // 3. Find existing active appointments for this doctor on the selected date
     const startDate = new Date(date);
     startDate.setHours(0, 0, 0, 0);
@@ -157,10 +160,29 @@ const findAvailableSlotsByDoctor = async (doctorId, date) => {
     // Map them into a flat array of strings, e.g., ["09:00", "14:30"]
     const bookedTimes = bookedAppointments.map(app => app.appointmentTime);
 
-    // 4. Exclude booked intervals from the generated list
-    const availableSlots = totalPossibleSlots.filter(slot => !bookedTimes.includes(slot));
+    // 4. Filter out booked slots
+    let availableSlots = totalPossibleSlots.filter(slot => !bookedTimes.includes(slot));
+
+    // 5. --- NEW REAL-TIME FILTER ---
+    const today = new Date();
+    const isToday = startDate.toDateString() === today.toDateString();
+
+    if (isToday) {
+        // Calculate the current absolute minutes right now
+        const currentHours = today.getHours();
+        const currentMins = today.getMinutes();
+        const absoluteMinutesNow = (currentHours * 60) + currentMins;
+
+        // Only keep slots where the slot start time is greater than right now
+        availableSlots = availableSlots.filter(slot => {
+            const slotMinutes = parseTimeToMinutes(slot);
+            return slotMinutes > absoluteMinutesNow;
+        });
+    }
+
     return availableSlots;
 }
+
 // --- HELPER UTILITIES ---
 
 /**
@@ -179,4 +201,57 @@ function convertMinutesToTimeStr(totalMinutes) {
     const minutes = totalMinutes % 60;
     return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
-module.exports = { createDoctor, createDoc, getAllDoctors, checkDoctorExistByEmail, getDoctorCount, findAvailableSlotsByDoctor };
+/*
+* search doctors using name specillization and employee code 
+*/
+const searchDoctor = async (search) => {
+    // 1. Guard rail: If the search input is empty, return an empty array instantly
+    if (!search || !search.trim()) {
+        return [];
+    }
+
+    const searchTerm = search.trim();
+
+    // 2. Step 1: Search the User table for matches (Name or Email)
+    const matchingUsers = await User.find({
+        $or: [
+            { firstName: { $regex: searchTerm, $options: 'i' } },
+            { lastName: { $regex: searchTerm, $options: 'i' } },
+            { email: { $regex: searchTerm, $options: 'i' } }
+        ]
+    }).select('_id');
+
+    const userIds = matchingUsers.map(user => user._id);
+
+    // 3. Step 2: Search the Employee table using found userIds OR employeeCode
+    const matchingEmployees = await Employee.find({
+        $or: [
+            { userId: { $in: userIds } },
+            { employeeCode: { $regex: searchTerm, $options: 'i' } }
+        ]
+    }).select('_id');
+
+    const employeeIds = matchingEmployees.map(emp => emp._id);
+
+    // 4. Step 3: Run final query on Doctor table using employeeIds OR doctor fields
+    const doctorResults = await Doctor.find({
+        $or: [
+            // Look up via any matching employee profiles we discovered
+            { employeeId: { $in: employeeIds } },
+            // Look up via fields sitting directly inside the Doctor table
+            { specialization: { $regex: searchTerm, $options: 'i' } },
+            { qualification: { $regex: searchTerm, $options: 'i' } }
+        ]
+    }).populate({
+        path: 'employeeId',
+        populate: {
+            path: 'userId' // Deep populate the user details nested inside employee
+        }
+    });
+
+    return doctorResults;
+};
+module.exports = {
+    createDoctor, createDoc, getAllDoctors, checkDoctorExistByEmail,
+    getDoctorCount, findAvailableSlotsByDoctor, searchDoctor
+};

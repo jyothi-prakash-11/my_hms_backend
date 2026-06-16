@@ -16,8 +16,14 @@ const getMyInfo = asyncHandler(async (req, res) => {
     const data = await authService.getUserInfo(userId, role);
     res.status(200).json(new ApiResponse(200, data));
 });
+const patientLogin = asyncHandler(async (req,res)=>{
+    const { password, email } = req.body;
+    const loginResponse = await authService.patientLogin(email,password);
+    res.status(200).json(new ApiResponse(200,loginResponse));
+});
 module.exports = {
     verifyEmail,
     login,
     getMyInfo,
+    patientLogin
 }

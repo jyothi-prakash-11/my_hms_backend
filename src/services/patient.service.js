@@ -105,12 +105,29 @@ const getPatientByUhid = async (uhid) => {
     return existingPatient;
 }
 const getPatientsSummary = async () => {
-    const role = await Role.findOne({ name: 'Patient' });
-    console.log(role._id);
-    const patients = await User.find({ roleId: role._id })
-        .select('-_id -roleId');
-    console.log("patients : ", patients);
-    return patients;
+    // 1. Fetch the patients and populate the nested user details
+    const patients = await Patient.find()
+        .populate({
+            path: 'userId',
+            select: 'firstName lastName email phone' // Only select the fields the frontend needs
+        })
+        .select('_id UHID userId'); // Include the top-level _id and UHID
+
+    // 2. Format the response to strictly match your PatientSummary frontend interface
+    const formattedSummary = patients.map(patient => ({
+        _id: patient._id.toString(),
+        UHID: patient.UHID,
+        userId: {
+            _id: patient.userId?._id?.toString() || '',
+            firstName: patient.userId?.firstName || '',
+            lastName: patient.userId?.lastName || '',
+            email: patient.userId?.email || '',
+            phone: patient.userId?.phone || ''
+        }
+    }));
+
+    console.log("Patients Summary Sent to Frontend: ", formattedSummary);
+    return formattedSummary;
 }
 const getPatientByEmail = async (email) => {
 
@@ -126,7 +143,7 @@ const getPatientByEmail = async (email) => {
     }
     return patient;
 }
-const getPatientDetails = async (UHID, email) => {
+const getPatientDetails = async (UHID, email,name) => {
     if (!UHID && !email) {
         return await getPatientsSummary();
     }
@@ -175,7 +192,85 @@ const findAllPatients = async (search) => {
         })
         .sort({ createdAt: -1 });
 };
+const fetchPatientProflie = async(userId)=>{
+    const user = await userService.fetchUserByUserId(userId);
+    const patient = await Patient.findOne({userId});
+    if(!patient){
+        throw new ApiError(404,'Patient not found');
+    }
+    return {
+        user,
+        patient
+    };
+}
+const searchPatient = async (searchQuery) => {
+    // 1. Safe-guard: If the search box is empty, return an empty array instantly
+    if (!searchQuery) {
+        return [];
+    }
+
+    const pipeline = [];
+
+    // 2. Left Outer Join the Patient table with the User table
+    pipeline.push({
+        $lookup: {
+            from: 'users',         // The database collection name of your User model
+            localField: 'userId',  // Key on your Patient schema
+            foreignField: '_id',   // Key on your User schema
+            as: 'userId'
+        }
+    });
+
+    // 3. Flatten the generated array into an Object
+    pipeline.push({
+        $unwind: '$userId'
+    });
+
+    // 4. Construct a unified OR search matrix against the single search term
+    pipeline.push({
+        $match: {
+            $or: [
+                // Option A: Check if it matches the Patient's UHID
+                { UHID: { $regex: searchQuery, $options: 'i' } },
+
+                // Option B: Check if it matches the User's Email
+                { 'userId.email': { $regex: searchQuery, $options: 'i' } },
+
+                // Option C: Check if it matches the User's First Name
+                { 'userId.firstName': { $regex: searchQuery, $options: 'i' } },
+
+                // Option D: Check if it matches the User's Last Name
+                { 'userId.lastName': { $regex: searchQuery, $options: 'i' } }
+            ]
+        }
+    });
+
+    // 5. Project explicitly into the structural blueprint defined by PatientDetails
+    pipeline.push({
+        $project: {
+            _id: 0, // Exclude root _id if not requested by your current PatientDetails model
+            UHID: 1,
+            gender: 1,
+            dob: 1,
+            bloodGroup: 1,
+            address: 1,
+            emergencyContactName: 1,
+            emergencyContactPhone: 1,
+            userId: {
+                firstName: '$userId.firstName',
+                lastName: '$userId.lastName',
+                email: '$userId.email',
+                phone: '$userId.phone'
+            }
+        }
+    });
+
+    // 6. Run aggregation pipeline
+    const results = await Patient.aggregate(pipeline);
+    console.log("Search Results matching PatientDetails matrix: ", results);
+    return results;
+};
 module.exports = {
     createPatient, registerPatientUser, getPatientByUhid, getPatientsSummary, getPatientDetails,
-    checkPatientExistByEmail, getPatientCount, findAllPatients
+    checkPatientExistByEmail, getPatientCount, findAllPatients, fetchPatientProflie, searchPatient
 };

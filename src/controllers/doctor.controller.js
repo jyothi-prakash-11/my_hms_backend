@@ -24,4 +24,9 @@ const getAvailableSlots = asyncHandler(async (req, res) => {
     console.log("availble slots : ", availabilitySlots);
     res.status(200).json(new ApiResponse(200, availabilitySlots));
 });
-module.exports = { createDoctorUser, getDoctors, doctorExistStatus, getAvailableSlots };
+const searchDoctor = asyncHandler(async(req,res)=>{
+    const {query} = req.query;
+    const searchedDoctors = await doctorService.searchDoctor(query);
+    res.status(200).json(new ApiResponse(200,searchedDoctors));
+})
+module.exports = { createDoctorUser, getDoctors, doctorExistStatus, getAvailableSlots, searchDoctor };

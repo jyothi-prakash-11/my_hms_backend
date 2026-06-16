@@ -10,10 +10,11 @@ const registerPatient = asyncHandler(async (req, res) => {
     res.status(201).json(new ApiResponse(201, createdPatient));
 });
 const fetchPatientDetails = asyncHandler(async (req, res) => {
-    const { UHID, email } = req.query;
-    console.log("IHID : ", UHID);
+    const { UHID, email, name } = req.query;
+    console.log("UHID : ", UHID);
     console.log("email : ", email);
-    const responseData = await patientService.getPatientDetails(UHID, email);
+    console.log("first name & last name ", name);
+    const responseData = await patientService.getPatientDetails(UHID, email, name);
     res.status(200).json(new ApiResponse(201, responseData));
 });
 const getPatientsSummary = asyncHandler(async (req, res) => {
@@ -30,4 +31,21 @@ const getAllPatients = asyncHandler(async (req, res) => {
     const patientData = await patientService.findAllPatients(search);
     res.status(200).json(new ApiResponse(200, patientData));
 });
-module.exports = { createPatient, registerPatient, fetchPatientDetails, checkPatientExists, getAllPatients }
+// search patient using name , emai, uhid
+const searchPatientProfile = asyncHandler(async (req, res) => {
+    const { query } = req.query;
+    console.log('seraching patients using : ', req.query);
+    const searchResults = await patientService.searchPatient(query);
+    res.status(200).json(new ApiResponse(200, searchResults));
+})
+// mobile app 
+const fetchPatientProfile = asyncHandler(async (req, res) => {
+    const { userId } = req.user;
+    const patientProfile = await patientService.fetchPatientProflie(userId);
+    res.status(200).json(new ApiResponse(200, patientProfile));
+
+})
+module.exports = {
+    createPatient, registerPatient, getPatientsSummary, fetchPatientDetails,
+    checkPatientExists, getAllPatients, fetchPatientProfile, searchPatientProfile
+}

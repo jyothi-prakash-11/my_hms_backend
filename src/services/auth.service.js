@@ -59,8 +59,38 @@ const getUserInfo = async (userId, role) => {
         profile
     };
 }
+const patientLogin = async (email, password) => {
+    const user = await User.findOne({ email }).select("+passwordHash");
+    if (!user) {
+        throw new ApiError(401, 'invalid credentails');
+    }
+    const isMatch = await bcrypt.compare(password, user.passwordHash);
+    if (!isMatch) {
+        throw new ApiError(401, 'Invalid credentails');
+    }
+    if (!user.isVerified) {
+        throw new ApiError(403, 'verify emai before logging in ');
+    }
+    const role = await Role.findById(user.roleId);
+    if (role.roleCode !== 'PAT') {
+        throw new ApiError(404, 'User not found');
+    }
+    const token = jwt.generateToken(
+        {
+            payload: {
+                userId: user._id,
+                role: role.roleCode,
+            },
+            type: jwt.tokenType.ACCESS,
+        }
+    );
+    const expiresIn = jwt.getJwtExpiry(jwt.tokenType.ACCESS);
+    return { token, role: role.roleCode, expiresIn };
+}
+
 module.exports = {
     verifyUserByEmail,
     loginUser,
-    getUserInfo
+    getUserInfo,
+    patientLogin
 }
