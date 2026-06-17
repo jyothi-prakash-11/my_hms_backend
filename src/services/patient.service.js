@@ -91,7 +91,67 @@ const registerPatientUser = async (patientData) => {
     console.log('createed patient');
     return patient;
 }
-const getPatientByUhid = async (uhid) => {
+
+// fetches all the patients or search by text 
+const getPatientsSummary = async (page = 1, search = "") => {
+    const FIXED_LIMIT = 2;
+    const skip = (page - 1) * FIXED_LIMIT;
+
+    let query = {};
+    if (search.trim()) {
+        const searchRegex = new RegExp(search.trim(), 'i');
+        const matchedUsers = await User.find({
+            $or: [
+                { firstName: searchRegex },
+                { lastName: searchRegex },
+                { email: searchRegex },
+                { phone: searchRegex }
+            ]
+        }).select('_id');
+
+        const userIds = matchedUsers.map(user => user._id);
+        query = {
+            $or: [
+                { UHID: searchRegex },
+                { userId: { $in: userIds } }
+            ]
+        };
+    }
+    const [patients, totalRecords] = await Promise.all([
+        Patient.find(query)
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(FIXED_LIMIT)
+            .populate({
+                path: 'userId',
+                select: 'firstName lastName email phone'
+            })
+            .select('_id UHID userId'),
+        Patient.countDocuments(query)
+    ]);
+    const patientData = patients.map(patient => ({
+        _id: patient._id.toString(),
+        UHID: patient.UHID,
+        userId: {
+            _id: patient.userId?._id?.toString() || '',
+            firstName: patient.userId?.firstName || '',
+            lastName: patient.userId?.lastName || '',
+            email: patient.userId?.email || '',
+            phone: patient.userId?.phone || ''
+        }
+    }));
+    const totalPages = Math.ceil(totalRecords / FIXED_LIMIT) || 1;
+    return {
+        patientData,
+        pagination: {
+            totalRecords,
+            currentPage: page,
+            fixedLimit: FIXED_LIMIT,
+            totalPages
+        }
+    };
+};
+const findPatientByUhid = async (uhid) => {
 
     const existingPatient = await Patient.findOne({ UHID: uhid })
         .select('-_id -createdAt -updatedAt -__v')
@@ -104,77 +164,6 @@ const getPatientByUhid = async (uhid) => {
     }
     return existingPatient;
 }
-// fetches all the patients or search by text 
-const getPatientsSummary = async (page = 1, search = "") => {
-    const FIXED_LIMIT = 2; // Change this back to 10 or keep 1 for testing!
-    const skip = (page - 1) * FIXED_LIMIT;
-
-    // 1. Initialize an empty match filter object
-    let query = {};
-
-    // 2. If a search string exists, construct filter constraints
-    if (search.trim()) {
-        const searchRegex = new RegExp(search.trim(), 'i'); // Case-insensitive matching
-
-        // First, locate any users whose names, email, or phone match the text
-        const matchedUsers = await User.find({
-            $or: [
-                { firstName: searchRegex },
-                { lastName: searchRegex },
-                { email: searchRegex },
-                { phone: searchRegex }
-            ]
-        }).select('_id');
-
-        const userIds = matchedUsers.map(user => user._id);
-
-        // Filter patients who match the UHID OR belong to any matched user accounts
-        query = {
-            $or: [
-                { UHID: searchRegex },
-                { userId: { $in: userIds } }
-            ]
-        };
-    }
-
-    // 3. Your parallel engine now processes matching criteria cleanly for free!
-    const [patients, totalRecords] = await Promise.all([
-        Patient.find(query) // Pass query filters here
-            .sort({ createdAt: -1 })
-            .skip(skip)
-            .limit(FIXED_LIMIT)
-            .populate({
-                path: 'userId',
-                select: 'firstName lastName email phone'
-            })
-            .select('_id UHID userId'),
-        Patient.countDocuments(query) // Pass same query filters here to fix page counts
-    ]);
-
-    const patientData = patients.map(patient => ({
-        _id: patient._id.toString(),
-        UHID: patient.UHID,
-        userId: {
-            _id: patient.userId?._id?.toString() || '',
-            firstName: patient.userId?.firstName || '',
-            lastName: patient.userId?.lastName || '',
-            email: patient.userId?.email || '',
-            phone: patient.userId?.phone || ''
-        }
-    }));
-
-    const totalPages = Math.ceil(totalRecords / FIXED_LIMIT) || 1;
-
-    return {
-        patientData,
-        pagination: {
-            totalRecords,
-            currentPage: page,
-            fixedLimit: FIXED_LIMIT,
-            totalPages
-        }
-    };
-};
 const getPatientByEmail = async (email) => {
 
     const patient = await Patient.findOne()
@@ -249,74 +238,66 @@ const fetchPatientProflie = async (userId) => {
         patient
     };
 }
-const searchPatient = async (page = 1, search = "") => {
-    const FIXED_LIMIT = 10;
-    const skip = (page - 1) * FIXED_LIMIT;
+const searchPatient = async (search = "") => {
+    const cleanedSearch = (search || "").trim();
+    if (!cleanedSearch) return [];
 
-    const pipeline = [];
-    pipeline.push({
-        $lookup: {
-            from: "users",
-            localField: "userId",
-            foreignField: "_id",
-            as: "user"
-        }
-    });
+    const searchRegex = new RegExp(cleanedSearch, 'i');
 
-    pipeline.push({ $unwind: { path: "$user", preserveNullAndEmptyArrays: true } });
-    if (search.trim()) {
-        const searchRegex = new RegExp(search.trim(), 'i');
-        pipeline.push({
+    return await Patient.aggregate([
+        // 1. Core Lookup Pipeline with internal optimization filter
+        {
+            $lookup: {
+                from: "users",
+                let: { patientUserId: "$userId" },
+                pipeline: [
+                    {
+                        $match: {
+                            $expr: { $eq: ["$_id", "$$patientUserId"] },
+                            $or: [
+                                { firstName: searchRegex },
+                                { lastName: searchRegex },
+                                { email: searchRegex },
+                                { phone: searchRegex }
+                            ]
+                        }
+                    },
+                    { $project: { firstName: 1, lastName: 1, email: 1, phone: 1 } }
+                ],
+                as: "user"
+            }
+        },
+        { $unwind: { path: "$user", preserveNullAndEmptyArrays: true } },
+
+        // 2. Identity evaluation match blocks
+        {
             $match: {
                 $or: [
-                    { "UHID": searchRegex },
-                    { "user.firstName": searchRegex },
-                    { "user.lastName": searchRegex },
-                    { "user.email": searchRegex },
-                    { "user.phone": searchRegex }
+                    { UHID: searchRegex },
+                    { user: { $exists: true, $ne: null } }
                 ]
             }
-        });
-    }
-    pipeline.push({
-        $facet: {
-            metadata: [{ $count: "total" }],
-            data: [
-                { $sort: { createdAt: -1 } },
-                { $skip: skip },
-                { $limit: FIXED_LIMIT }
-            ]
+        },
+        { $sort: { createdAt: -1 } },
+        { $limit: 15 },
+
+        // 3. MAP-FREE SOLUTION: Structure the response contract natively in MongoDB
+        {
+            $project: {
+                _id: { $toString: "$_id" }, // Cast core Patient ObjectId to string
+                UHID: 1,
+                userId: {
+                    _id: { $toString: "$user._id" }, // Cast child User ObjectId to string
+                    firstName: "$user.firstName",
+                    lastName: "$user.lastName",
+                    email: "$user.email",
+                    phone: "$user.phone"
+                }
+            }
         }
-    });
-
-    const [facetResult] = await Patient.aggregate(pipeline);
-
-    const totalRecords = facetResult?.metadata[0]?.total || 0;
-    const rawPatients = facetResult?.data || [];
-
-    const patientData = rawPatients.map(patient => ({
-        _id: patient._id.toString(),
-        UHID: patient.UHID,
-        userId: {
-            _id: patient.user?._id?.toString() || '',
-            firstName: patient.user?.firstName || '',
-            lastName: patient.user?.lastName || '',
-            email: patient.user?.email || '',
-            phone: patient.user?.phone || ''
-        }
-    }));
-
-    return {
-        patientData,
-        pagination: {
-            totalRecords,
-            currentPage: page,
-            fixedLimit: FIXED_LIMIT,
-            totalPages: Math.ceil(totalRecords / FIXED_LIMIT) || 1
-        }
-    };
+    ]);
 };
 module.exports = {
-    createPatient, registerPatientUser, getPatientByUhid, getPatientsSummary, getPatientDetails,
+    createPatient, registerPatientUser, findPatientByUhid, getPatientsSummary, getPatientDetails,
     checkPatientExistByEmail, getPatientCount, findAllPatients, fetchPatientProflie, searchPatient
 };

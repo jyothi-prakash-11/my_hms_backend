@@ -3,10 +3,10 @@ const mongoose = require('mongoose');
 const patient = mongoose.Schema(
     {
         userId: {
-                    type: mongoose.Schema.Types.ObjectId,
-                    ref: 'User',
-                    required: true,
-                    unique: true
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+            required: true,
+            unique: true
         },
         UHID: {
             type: String,

@@ -17,13 +17,30 @@ const fetchPatientDetails = asyncHandler(async (req, res) => {
     const responseData = await patientService.getPatientDetails(UHID, email, name);
     res.status(200).json(new ApiResponse(201, responseData));
 });
+/*
+* Fetches basic patient details 
+* Allows search firstname , lastname , email and phone 
+* returns pages
+*/
 const getPatientsSummary = asyncHandler(async (req, res) => {
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const search = req.query.search || "";
-    const patientData = await patientService.getPatientsSummary(page,search);
+    const patientData = await patientService.getPatientsSummary(page, search);
     console.log("Patient Data : ", patientData);
     return res.status(200).json(new ApiResponse(200, patientData));
 });
+/*
+* get complete patient details by UHID
+*/
+const getPatient = asyncHandler(async (req, res) => {
+    const id = req.params.id;
+    console.log('here ia ')
+    const fetchedPatient = await patientService.findPatientByUhid(id);
+    res.status(200).json(new ApiResponse(200, fetchedPatient));
+});
+/*
+* An helper , help to find weather patient exists or not 
+*/
 const checkPatientExists = asyncHandler(async (req, res) => {
     const email = req.params.email
     const response = await patientService.checkPatientExistByEmail(email);
@@ -34,11 +51,11 @@ const getAllPatients = asyncHandler(async (req, res) => {
     const patientData = await patientService.findAllPatients(search);
     res.status(200).json(new ApiResponse(200, patientData));
 });
-// search patient using name , emai, uhid
+//  patient lookups using name , emai/, uhid
 const searchPatientProfile = asyncHandler(async (req, res) => {
-    const page = Math.max(1, parseInt(req.query.page) || 1);
     const search = req.query.search;
-    const searchResults = await patientService.searchPatient(search,page);
+    console.log('search query ...', search);
+    const searchResults = await patientService.searchPatient(search);
     res.status(200).json(new ApiResponse(200, searchResults));
 })
 // mobile app 
@@ -50,5 +67,5 @@ const fetchPatientProfile = asyncHandler(async (req, res) => {
 })
 module.exports = {
     createPatient, registerPatient, getPatientsSummary, fetchPatientDetails,
-    checkPatientExists, getAllPatients, fetchPatientProfile, searchPatientProfile
+    checkPatientExists, getAllPatients, fetchPatientProfile, searchPatientProfile, getPatient
 }
