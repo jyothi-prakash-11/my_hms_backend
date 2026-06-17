@@ -18,7 +18,10 @@ const fetchPatientDetails = asyncHandler(async (req, res) => {
     res.status(200).json(new ApiResponse(201, responseData));
 });
 const getPatientsSummary = asyncHandler(async (req, res) => {
-    const patientData = await patientService.getPatientsSummary();
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const search = req.query.search || "";
+    const patientData = await patientService.getPatientsSummary(page,search);
+    console.log("Patient Data : ", patientData);
     return res.status(200).json(new ApiResponse(200, patientData));
 });
 const checkPatientExists = asyncHandler(async (req, res) => {
@@ -33,9 +36,9 @@ const getAllPatients = asyncHandler(async (req, res) => {
 });
 // search patient using name , emai, uhid
 const searchPatientProfile = asyncHandler(async (req, res) => {
-    const { query } = req.query;
-    console.log('seraching patients using : ', req.query);
-    const searchResults = await patientService.searchPatient(query);
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const search = req.query.search;
+    const searchResults = await patientService.searchPatient(search,page);
     res.status(200).json(new ApiResponse(200, searchResults));
 })
 // mobile app 
