@@ -66,48 +66,136 @@ const createDoc = async (employeeId, doctorData) => {
     });
     return doctor;
 }
-const getAllDoctors = async (search) => {
-    let query = {};
+const getAllDoctors = async (page, limit, search) => {
+    const skip = (page - 1) * limit;
+    const pipeline = [];
 
-    // If search exists, locate matching child references first
-    if (search) {
-        const regex = new RegExp(search.trim(), 'i');
+    // 1. Join Doctor collection with Employee collection
+    pipeline.push({
+        $lookup: {
+            from: 'employees',
+            localField: 'employeeId',
+            foreignField: '_id',
+            as: 'employeeId'
+        }
+    }, { $unwind: '$employeeId' });
 
-        // 1. Find matching User IDs by name
-        const matchedUsers = await User.find({
-            $or: [{ firstName: regex }, { lastName: regex }]
-        }).select('_id');
+    // 2. Join newly flattened Employee with User collection
+    pipeline.push({
+        $lookup: {
+            from: 'users',
+            localField: 'employeeId.userId',
+            foreignField: '_id',
+            as: 'userId'
+        }
+    }, { $unwind: '$userId' });
 
-        // 2. Find matching Employee IDs by employeeCode OR user reference matching
-        const matchedEmployees = await Employee.find({
-            $or: [
-                { employeeCode: regex },
-                { userId: { $in: matchedUsers.map(u => u._id) } }
-            ]
-        }).select('_id');
-
-        // 3. Constrain final Doctor query to target only matching employees or direct specialization fields
-        query = {
-            $or: [
-                { employeeId: { $in: matchedEmployees.map(e => e._id) } },
-                { specialization: regex }
-            ]
-        };
+    // 3. Apply Multi-Field Query Filter Matrix (if search string exists)
+    if (search && search.trim()) {
+        const searchRegex = new RegExp(search.trim(), 'i');
+        pipeline.push({
+            $match: {
+                $or: [
+                    { 'employeeId.department': searchRegex },
+                    { 'employeeId.employeeCode': searchRegex },
+                    { 'employeeId.designation': searchRegex },
+                    { 'userId.firstName': searchRegex },
+                    { 'userId.lastName': searchRegex },
+                    { 'userId.email': searchRegex },
+                    { specialization: searchRegex }
+                ]
+            }
+        });
     }
 
-    // This exact block runs if search is empty OR filters down criteria accurately if text is typed
-    return await Doctor.find(query)
-        .populate({
-            path: 'employeeId',
-            populate: {
-                path: 'userId',
-                populate: {
-                    path: 'roleId',
-                    select: 'name'
+    // 4. Concurrently slice, sort, and explicitly isolate requested fields
+    pipeline.push({
+        $facet: {
+            metadata: [{ $count: 'total' }],
+            data: [
+                { $sort: { createdAt: -1 } },
+                { $skip: skip },
+                { $limit: limit },
+                {
+                    // Selects only the specific properties required by your layout card
+                    $project: {
+                        _id: 1,
+                        consultationFee: 1,
+                        availabilityStartTime: 1,
+                        availabilityEndTime: 1,
+                        'employeeId.employeeCode': 1,
+                        'employeeId.department': 1,
+                        'userId.firstName': 1,
+                        'userId.lastName': 1,
+                        'userId.email': 1,
+                        'userId.phone': 1
+                    }
                 }
+            ]
+        }
+    });
+
+    const aggregationResult = await Doctor.aggregate(pipeline);
+
+    const total = aggregationResult[0]?.metadata[0]?.total || 0;
+    const doctors = aggregationResult[0]?.data || [];
+
+    return {
+        doctors,
+        pagination: {
+            total,
+            page,
+            limit,
+            totalPages: Math.ceil(total / limit)
+        }
+    };
+};
+/*
+* Fetches doctor details by emp id 
+*/
+const findDoctorByEmployeeCode = async (employeeCode) => {
+    const pipeline = [
+        // 1. Start by joining Doctor with Employee collection
+        {
+            $lookup: {
+                from: 'employees', // Matches your lowercase plural collection name
+                localField: 'employeeId',
+                foreignField: '_id',
+                as: 'employeeId'
             }
-        })
-        .sort({ createdAt: -1 }); // Retains default timeline chronological order
+        },
+        // Flatten the array asset layout back into a single object field
+        { $unwind: '$employeeId' },
+
+        // 2. Filter out records to match ONLY the chosen employeeCode param
+        {
+            $match: {
+                'employeeId.employeeCode': employeeCode
+            }
+        },
+
+        // 3. Chain lookups into the Users model collection using the flattened employee reference key
+        {
+            $lookup: {
+                from: 'users',
+                localField: 'employeeId.userId',
+                foreignField: '_id',
+                as: 'userId'
+            }
+        },
+        // Flatten the array user record into a single node object layout
+        { $unwind: '$userId' }
+    ];
+
+    const results = await Doctor.aggregate(pipeline);
+
+    // If array evaluates empty, gracefully handle early fallback breaks
+    if (!results || results.length === 0) {
+        return null;
+    }
+
+    // Return the single completed nested structure object match
+    return results[0];
 };
 const checkDoctorExistByEmail = async (email) => {
     console.log(email);
@@ -253,5 +341,5 @@ const searchDoctor = async (search) => {
 };
 module.exports = {
     createDoctor, createDoc, getAllDoctors, checkDoctorExistByEmail,
-    getDoctorCount, findAvailableSlotsByDoctor, searchDoctor
+    getDoctorCount, findAvailableSlotsByDoctor, searchDoctor, findDoctorByEmployeeCode
 };

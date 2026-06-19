@@ -24,8 +24,9 @@ const fetchPatientDetails = asyncHandler(async (req, res) => {
 */
 const getPatientsSummary = asyncHandler(async (req, res) => {
     const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = parseInt(req.query.limit) || 10;
     const search = req.query.search || "";
-    const patientData = await patientService.getPatientsSummary(page, search);
+    const patientData = await patientService.getPatientsSummary(page, limit,search);
     console.log("Patient Data : ", patientData);
     return res.status(200).json(new ApiResponse(200, patientData));
 });

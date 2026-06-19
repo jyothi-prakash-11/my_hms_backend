@@ -63,6 +63,15 @@ const seedNavigationData =
 
                 order: 4,
             },
+            {
+                label: 'Health Records',
+
+                route: 'healthrecords',
+
+                roleCodes: ['ADM'],
+
+                order: 4,
+            },
         ];
 
         await Navigation.deleteMany();

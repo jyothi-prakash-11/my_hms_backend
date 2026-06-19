@@ -93,9 +93,8 @@ const registerPatientUser = async (patientData) => {
 }
 
 // fetches all the patients or search by text 
-const getPatientsSummary = async (page = 1, search = "") => {
-    const FIXED_LIMIT = 2;
-    const skip = (page - 1) * FIXED_LIMIT;
+const getPatientsSummary = async (page = 1,limit = 1, search = "") => {
+    const skip = (page - 1) * limit;
 
     let query = {};
     if (search.trim()) {
@@ -121,7 +120,7 @@ const getPatientsSummary = async (page = 1, search = "") => {
         Patient.find(query)
             .sort({ createdAt: -1 })
             .skip(skip)
-            .limit(FIXED_LIMIT)
+            .limit(limit)
             .populate({
                 path: 'userId',
                 select: 'firstName lastName email phone'
@@ -140,13 +139,13 @@ const getPatientsSummary = async (page = 1, search = "") => {
             phone: patient.userId?.phone || ''
         }
     }));
-    const totalPages = Math.ceil(totalRecords / FIXED_LIMIT) || 1;
+    const totalPages = Math.ceil(totalRecords / limit) || 1;
     return {
         patientData,
         pagination: {
             totalRecords,
             currentPage: page,
-            fixedLimit: FIXED_LIMIT,
+            limit: limit,
             totalPages
         }
     };

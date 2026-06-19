@@ -7,11 +7,21 @@ const createDoctorUser = asyncHandler(async (req, res) => {
     const response = await doctorService.createDoctor(req.body);
     res.status(201).json(new ApiResponse(201, response));
 });
+/*
+* Returns pages and implements filter 
+*/
 const getDoctors = asyncHandler(async (req, res) => {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
     const search = req.query.search;
-    const doctors = await doctorService.getAllDoctors(search);
+    const doctors = await doctorService.getAllDoctors(page,limit,search);
     res.status(200).json(new ApiResponse(200, doctors));
 });
+const getDoctorById  = asyncHandler(async(req,res)=>{
+    const id = req.params.id;
+    const doctorData  = await doctorService.findDoctorByEmployeeCode(id);
+    res.status(200).json(new ApiResponse(200,doctorData));
+})
 const doctorExistStatus = asyncHandler(async (req, res) => {
     const email = req.params.email;
     const response = await doctorService.checkDoctorExistByEmail(email);
@@ -29,4 +39,4 @@ const searchDoctor = asyncHandler(async(req,res)=>{
     const searchedDoctors = await doctorService.searchDoctor(query);
     res.status(200).json(new ApiResponse(200,searchedDoctors));
 })
-module.exports = { createDoctorUser, getDoctors, doctorExistStatus, getAvailableSlots, searchDoctor };
+module.exports = { createDoctorUser, getDoctors, doctorExistStatus, getAvailableSlots, searchDoctor, getDoctorById };

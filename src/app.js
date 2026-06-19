@@ -12,6 +12,7 @@ const joinusRoute = require('./routes/joinus.route');
 const employeeRoute = require('./routes/employee.route');
 const dashboardRoute = require('./routes/dashboard.route');
 const appointmentRoute = require('./routes/appointments.route');
+const healthrecordRoute = require('./routes/healthrecord.route');
 const errorHandler = require('./middlewares/errorHandler.middleware');
 const jwtAuth = require('./middlewares/jwtAuth.middleware');
 const cors = require('cors');
@@ -36,6 +37,7 @@ app.use('/api/dashboard', dashboardRoute);
 app.use('/api/employees', employeeRoute);
 app.use('/api/users', userRoute);
 app.use('/api/doctors', doctorUser);
+app.use('/api/healthrecords', healthrecordRoute)
 app.get('/', (req, res) => {
     console.log('hey i am working');
 });
