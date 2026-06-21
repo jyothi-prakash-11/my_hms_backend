@@ -134,19 +134,16 @@ const fetchRecordByHealthrecordId = async (healthrecordId) => {
     if (!healthrecordId) {
         throw new ApiError(400, "Health record tracking identifier string is required.");
     }
-
-    // Direct exact string-match field tracking lookup with deep populates
     const record = await Healthrecord.findOne({ healthrecordId })
         .populate({
             path: 'patientId',
             populate: {
                 path: 'userId',
-                select: 'firstName lastName email phone' // Added phone explicitly
+                select: 'firstName lastName email phone'
             }
         })
         .populate({
             path: 'doctorId',
-            // Stepping into employee documentation, then capturing the primary user info
             populate: [
                 {
                     path: 'employeeId',
@@ -162,9 +159,7 @@ const fetchRecordByHealthrecordId = async (healthrecordId) => {
             path: 'appointmentId',
             select: 'appointmentId appointmentDate appointmentTime status'
         })
-        .lean(); // Strips Mongoose internal tracking overhead for speed
-
-    // Throw standard API execution errors if no tracking match is found
+        .lean(); 
     if (!record) {
         throw new ApiError(404, `No medical record found under registry string code: '${healthrecordId}'`);
     }
@@ -172,7 +167,7 @@ const fetchRecordByHealthrecordId = async (healthrecordId) => {
     return record;
 };
 /*
-* Fetaches health record by appointment id
+* Fetches health record by appointment id
 */
 const fetchRecordByAppointmentId = async (appointmentId) => {
     const record = await Healthrecord.findOne({ appointmentId })
